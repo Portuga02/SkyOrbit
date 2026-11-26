@@ -1,37 +1,54 @@
-import { useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { UserPlus, Search, ChevronRight, Users, X } from 'lucide-react';
+import { UserPlus, Search, ChevronRight, Users, X, Loader2 } from 'lucide-react';
 import Shell from '../components/Shell.jsx';
+import { patients as patientsApi } from '../api';
 import './Patients.css';
 
-const PATIENTS = [
-  { id: '1', name: 'Amanda Silva', age: 28, status: 'Ativa', lastSession: '08/07/2025', avatarColor: '#6c5ce7' },
-  { id: '2', name: 'Carlos Eduardo', age: 34, status: 'Ativa', lastSession: '05/07/2025', avatarColor: '#38bdf8' },
-  { id: '3', name: 'Beatriz Lima', age: 22, status: 'Ativa', lastSession: '01/07/2025', avatarColor: '#f5a524' },
-  { id: '4', name: 'Lucas Pereira', age: 41, status: 'Ativa', lastSession: '28/06/2025', avatarColor: '#22c55e' },
-  { id: '5', name: 'Juliana Martins', age: 30, status: 'Ativa', lastSession: '24/06/2025', avatarColor: '#a855f7' },
-  { id: '6', name: 'Rafael Nogueira', age: 26, status: 'Inativa', lastSession: '02/05/2025', avatarColor: '#9aa0c9' },
-];
+const AVATAR_COLORS = ['#6c5ce7', '#38bdf8', '#f5a524', '#22c55e', '#a855f7'];
+
+function calcAge(birthDate) {
+  if (!birthDate) return null;
+  const diff = Date.now() - new Date(birthDate).getTime();
+  return Math.max(0, Math.floor(diff / (1000 * 60 * 60 * 24 * 365.25)));
+}
 
 export default function Patients() {
+  const [patients, setPatients] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const navigate = useNavigate();
 
+  useEffect(() => {
+    let active = true;
+    patientsApi
+      .listPatients()
+      .then((data) => {
+        if (active) setPatients(Array.isArray(data) ? data : data?.data || []);
+      })
+      .catch((err) => console.error('Erro ao carregar pacientes:', err))
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const filtered = useMemo(() => {
-    if (!searchTerm.trim()) return PATIENTS;
+    if (!searchTerm.trim()) return patients;
     const term = searchTerm.toLowerCase();
-    return PATIENTS.filter((p) => p.name.toLowerCase().includes(term));
-  }, [searchTerm]);
+    return patients.filter((p) => p.name?.toLowerCase().includes(term));
+  }, [patients, searchTerm]);
 
   return (
     <Shell activeTab="patients">
       <div className="patients-page">
         <div className="patients-wrap">
-          
           <div className="page-header">
             <div>
               <h1>Pacientes</h1>
-              <p>{PATIENTS.length} pacientes cadastrados na clínica</p>
+              <p>{patients.length} pacientes cadastrados na clínica</p>
             </div>
             <button type="button" className="ion-btn round btn-new" onClick={() => navigate('/patients/new')}>
               <UserPlus size={16} />
@@ -61,45 +78,57 @@ export default function Patients() {
               <div className="table-head">
                 <span>Paciente</span>
                 <span>Status</span>
-                <span>Última sessão</span>
+                <span>Convênio / Modalidade</span>
                 <span style={{ textAlign: 'right' }}>Ação</span>
               </div>
 
-              {filtered.length > 0 ? (
-                filtered.map((p) => (
-                  <div className="table-row" key={p.id} onClick={() => navigate(`/patients/${p.id}`)}>
-                    <div className="patient-cell">
-                      <div className="avatar" style={{ background: p.avatarColor }}>
-                        {p.name.charAt(0)}
+              {loading ? (
+                <div className="empty-state">
+                  <Loader2 size={28} className="spin-icon" />
+                  <p>Carregando pacientes...</p>
+                </div>
+              ) : filtered.length > 0 ? (
+                filtered.map((p, idx) => {
+                  const age = calcAge(p.birth_date);
+                  const isInactive = p.status === 'inactive' || p.status === 'Inativa';
+                  return (
+                    <div className="table-row" key={p.id} onClick={() => navigate(`/patients/${p.id}`)}>
+                      <div className="patient-cell">
+                        <div className="avatar" style={{ background: AVATAR_COLORS[idx % AVATAR_COLORS.length] }}>
+                          {p.name?.charAt(0)?.toUpperCase()}
+                        </div>
+                        <div className="patient-name-block">
+                          <span className="patient-name">{p.name}</span>
+                          <span className="patient-age">{age !== null ? `${age} anos` : p.phone || 'Sem telefone'}</span>
+                        </div>
                       </div>
-                      <div className="patient-name-block">
-                        <span className="patient-name">{p.name}</span>
-                        <span className="patient-age">{p.age} anos</span>
-                      </div>
-                    </div>
-                    
-                    <div>
-                      <span className={`status-badge ${p.status === 'Inativa' ? 'inactive' : 'active'}`}>
-                        {p.status}
-                      </span>
-                    </div>
 
-                    <span className="last-session">{p.lastSession}</span>
-                    
-                    <div className="action-cell">
-                      <ChevronRight className="row-arrow" size={18} />
+                      <div>
+                        <span className={`status-badge ${isInactive ? 'inactive' : 'active'}`}>
+                          {isInactive ? 'Inativa' : 'Ativa'}
+                        </span>
+                      </div>
+
+                      <span className="last-session">{p.insurance || 'Particular'}</span>
+
+                      <div className="action-cell">
+                        <ChevronRight className="row-arrow" size={18} />
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               ) : (
                 <div className="empty-state">
                   <Users size={32} />
-                  <p>Nenhum paciente encontrado para "{searchTerm}".</p>
+                  <p>
+                    {searchTerm
+                      ? `Nenhum paciente encontrado para "${searchTerm}".`
+                      : 'Nenhum paciente cadastrado ainda. Clique em "Novo paciente" para começar.'}
+                  </p>
                 </div>
               )}
             </div>
           </div>
-
         </div>
       </div>
     </Shell>

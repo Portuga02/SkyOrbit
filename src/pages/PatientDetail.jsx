@@ -1,65 +1,91 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { 
-  ArrowLeft, 
-  Plus, 
-  CheckCircle2, 
-  Phone, 
-  Mail, 
-  ShieldCheck, 
-  User, 
+import { useState, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Plus,
+  CheckCircle2,
+  Phone,
+  Mail,
+  ShieldCheck,
+  User,
   Calendar,
-  DollarSign,
-  FileText
+  FileText,
+  Loader2,
 } from 'lucide-react';
 import Shell from '../components/Shell.jsx';
+import { patients as patientsApi } from '../api';
 import './PatientDetail.css';
 
-const patient = {
-  name: 'Amanda Silva',
-  age: 28,
-  birthDate: '14/05/1997',
-  phone: '(81) 99999-1234',
-  email: 'amanda.silva@email.com',
-  insurance: 'Particular',
-  professional: 'Sávio Gomes',
-  lastSession: '08/07/2025 - 09:00 · Consulta Online',
-  status: 'Ativa'
-};
+function calcAge(birthDate) {
+  if (!birthDate) return null;
+  const diff = Date.now() - new Date(birthDate).getTime();
+  return Math.max(0, Math.floor(diff / (1000 * 60 * 60 * 24 * 365.25)));
+}
 
-const evolutions = [
-  {
-    id: '1',
-    date: '08/07/2025 - 09:00',
-    type: 'Online',
-    summary: 'Paciente relatou melhora significativa na ansiedade em situações sociais.',
-    plan: 'Discutimos estratégias de enfrentamento e exposição gradual. Plano: continuar exercícios e registrar situações.',
-  },
-  {
-    id: '2',
-    date: '01/07/2025 - 09:00',
-    type: 'Presencial',
-    summary: 'Paciente apresentou preocupação com cobranças no trabalho.',
-    plan: 'Exploramos pensamentos automáticos e reestruturação cognitiva. Plano: prática de mindfulness diária.',
-  },
-  {
-    id: '3',
-    date: '24/06/2025 - 09:00',
-    type: 'Online',
-    summary: 'Sessão de acolhimento e escuta inicial.',
-    plan: 'Queixa principal: ansiedade e insônia.',
-  },
-];
+function formatDateBr(dateStr) {
+  if (!dateStr) return 'Não informada';
+  const [y, m, d] = dateStr.split('T')[0].split('-');
+  return y && m && d ? `${d}/${m}/${y}` : dateStr;
+}
 
 export default function PatientDetail() {
+  const { id } = useParams();
+  const [patient, setPatient] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('resumo');
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    patientsApi
+      .getPatient(id)
+      .then((data) => {
+        if (active) setPatient(data);
+      })
+      .catch((err) => console.error('Erro ao buscar paciente:', err))
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  if (loading) {
+    return (
+      <Shell activeTab="patients">
+        <div className="patient-detail-page">
+          <div className="detail-wrap" style={{ textAlign: 'center', paddingTop: 60 }}>
+            <Loader2 size={28} className="spin-icon" />
+            <p>Carregando prontuário do paciente...</p>
+          </div>
+        </div>
+      </Shell>
+    );
+  }
+
+  if (!patient) {
+    return (
+      <Shell activeTab="patients">
+        <div className="patient-detail-page">
+          <div className="detail-wrap">
+            <button type="button" className="btn-back" onClick={() => navigate('/patients')}>
+              <ArrowLeft size={16} />
+              <span>Voltar para Pacientes</span>
+            </button>
+            <p>Paciente não encontrado.</p>
+          </div>
+        </div>
+      </Shell>
+    );
+  }
+
+  const age = calcAge(patient.birth_date);
 
   return (
     <Shell activeTab="patients">
       <div className="patient-detail-page">
         <div className="detail-wrap">
-          
           <button type="button" className="btn-back" onClick={() => navigate('/patients')}>
             <ArrowLeft size={16} />
             <span>Voltar para Pacientes</span>
@@ -67,23 +93,26 @@ export default function PatientDetail() {
 
           {/* Header Principal do Paciente */}
           <div className="patient-header-card">
-            <div className="header-avatar">{patient.name.charAt(0)}</div>
-            
+            <div className="header-avatar">{patient.name?.charAt(0)?.toUpperCase()}</div>
+
             <div className="header-info">
               <div className="patient-title-row">
                 <h1>{patient.name}</h1>
-                <span className="badge-active">{patient.status}</span>
+                <span className="badge-active">{patient.status === 'inactive' ? 'Inativa' : 'Ativa'}</span>
               </div>
-              <p>{patient.age} anos • Nasc: {patient.birthDate} • Psicólogo: {patient.professional}</p>
+              <p>
+                {age !== null ? `${age} anos • ` : ''}
+                Nasc: {formatDateBr(patient.birth_date)} • Psicólogo: Sávio Gomes
+              </p>
             </div>
 
-            <button 
-              type="button" 
-              className="ion-btn round btn-new-record" 
-              onClick={() => setActiveTab('prontuario')}
+            <button
+              type="button"
+              className="ion-btn round btn-new-record"
+              onClick={() => navigate('/reports')}
             >
-              <Plus size={16} />
-              <span>Nova evolução</span>
+              <FileText size={16} />
+              <span>Emitir Guia / Declaração</span>
             </button>
           </div>
 
@@ -91,9 +120,7 @@ export default function PatientDetail() {
           <div className="tabs-bar">
             {[
               ['resumo', 'Resumo Geral'],
-              ['prontuario', 'Prontuário & Evoluções'],
-              ['sessoes', 'Histórico de Sessões'],
-              ['financeiro', 'Financeiro'],
+              ['prontuario', 'Medicação & Dependentes'],
             ].map(([key, label]) => (
               <button
                 key={key}
@@ -110,139 +137,107 @@ export default function PatientDetail() {
           {activeTab === 'resumo' && (
             <div className="tab-content">
               <div className="content-grid">
-                
                 <div className="panel info-panel">
                   <div className="panel-header">
                     <h2>Dados de Contato</h2>
                   </div>
                   <div className="info-list">
                     <div className="info-row">
-                      <span className="info-label"><Phone size={15} /> Telefone</span>
-                      <b className="info-val">{patient.phone}</b>
+                      <span className="info-label">
+                        <Phone size={15} /> Telefone
+                      </span>
+                      <b className="info-val">{patient.phone || 'Não informado'}</b>
                     </div>
                     <div className="info-row">
-                      <span className="info-label"><Mail size={15} /> E-mail</span>
-                      <b className="info-val">{patient.email}</b>
+                      <span className="info-label">
+                        <Mail size={15} /> E-mail
+                      </span>
+                      <b className="info-val">{patient.email || 'Não informado'}</b>
                     </div>
                     <div className="info-row">
-                      <span className="info-label"><ShieldCheck size={15} /> Modalidade</span>
-                      <b className="info-val">{patient.insurance}</b>
+                      <span className="info-label">
+                        <ShieldCheck size={15} /> Modalidade
+                      </span>
+                      <b className="info-val">{patient.insurance || 'Particular'}</b>
                     </div>
                     <div className="info-row">
-                      <span className="info-label"><User size={15} /> Responsável</span>
-                      <b className="info-val">{patient.professional}</b>
+                      <span className="info-label">
+                        <User size={15} /> CPF
+                      </span>
+                      <b className="info-val">{patient.cpf || 'Não informado'}</b>
                     </div>
                   </div>
                 </div>
 
                 <div className="panel session-highlight-panel">
                   <div className="panel-header">
-                    <h2>Último Atendimento</h2>
+                    <h2>Documentos &amp; Guias</h2>
                   </div>
                   <div className="last-session-card">
                     <Calendar size={20} className="icon-calendar" />
                     <div>
-                      <span className="session-card-title">Sessão Concluída</span>
-                      <p className="last-session-text">{patient.lastSession}</p>
+                      <span className="session-card-title">Prontuário Ativo</span>
+                      <p className="last-session-text">
+                        Paciente sincronizado com o banco de dados. Pronto para emissão de declarações e relatórios.
+                      </p>
                     </div>
                   </div>
-                  <button 
-                    type="button" 
-                    className="ion-btn outline block round btn-view-records" 
-                    onClick={() => setActiveTab('prontuario')}
+                  <button
+                    type="button"
+                    className="ion-btn outline block round btn-view-records"
+                    onClick={() => navigate('/reports')}
                   >
                     <FileText size={15} />
-                    Ver histórico de anotações
+                    Ir para Emissão de PDF
                   </button>
                 </div>
-
               </div>
             </div>
           )}
 
-          {/* Aba 2: Prontuário / Evoluções */}
+          {/* Aba 2: Medicação e Dependentes */}
           {activeTab === 'prontuario' && (
             <div className="tab-content">
               <div className="panel evolutions-panel">
                 <div className="panel-header-action">
                   <div>
-                    <h2>Evoluções Clínicas</h2>
-                    <p className="panel-sub">Registro cronológico confidencial de atendimentos</p>
+                    <h2>Medicação &amp; Dependentes</h2>
+                    <p className="panel-sub">Informações clínicas vinculadas ao cadastro</p>
                   </div>
-                  <button type="button" className="ion-btn small round btn-create-evo">
-                    <Plus size={14} /> Nova evolução
-                  </button>
                 </div>
 
-                <div className="timeline-container">
-                  {evolutions.map((e) => (
-                    <div className="evolution-entry" key={e.id}>
-                      <div className="timeline-dot" />
-                      <div className="evo-header">
-                        <span className="evo-date">{e.date}</span>
-                        <span className="evo-type">{e.type}</span>
-                      </div>
-                      <div className="evo-body">
-                        <p className="evo-summary"><b>Evolução:</b> {e.summary}</p>
-                        <p className="evo-plan"><b>Conduta / Plano:</b> {e.plan}</p>
-                      </div>
-                    </div>
-                  ))}
+                <div className="evo-body" style={{ marginBottom: 16 }}>
+                  <p className="evo-summary">
+                    <b>Uso de medicação contínua:</b> {patient.takes_medication ? 'Sim' : 'Não'}
+                  </p>
+                  {patient.medication_details && (
+                    <p className="evo-plan">
+                      <b>Detalhes:</b> {patient.medication_details}
+                    </p>
+                  )}
                 </div>
+
+                {patient.dependents?.length > 0 ? (
+                  <div className="sessions-list">
+                    {patient.dependents.map((dep) => (
+                      <div className="session-row" key={dep.id}>
+                        <div className="session-icon-wrap">
+                          <CheckCircle2 className="session-icon" size={18} />
+                        </div>
+                        <div className="session-info">
+                          <span className="session-date">{dep.name}</span>
+                          <span className="session-type">{dep.relationship || 'Dependente'}</span>
+                        </div>
+                        <span className="session-status">{dep.cpf || 'Sem CPF'}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="panel-sub">Nenhum dependente cadastrado para este paciente.</p>
+                )}
               </div>
             </div>
           )}
-
-          {/* Aba 3: Sessões */}
-          {activeTab === 'sessoes' && (
-            <div className="tab-content">
-              <div className="panel">
-                <div className="panel-header">
-                  <h2>Sessões Agendadas &amp; Realizadas</h2>
-                </div>
-                <div className="sessions-list">
-                  {evolutions.map((e) => (
-                    <div className="session-row" key={e.id}>
-                      <div className="session-icon-wrap">
-                        <CheckCircle2 className="session-icon" size={18} />
-                      </div>
-                      <div className="session-info">
-                        <span className="session-date">{e.date}</span>
-                        <span className="session-type">{e.type}</span>
-                      </div>
-                      <span className="session-status">Realizada</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Aba 4: Financeiro */}
-          {activeTab === 'financeiro' && (
-            <div className="tab-content">
-              <div className="panel finance-panel">
-                <div className="panel-header">
-                  <h2>Balanço Financeiro</h2>
-                </div>
-                <div className="fin-summary-grid">
-                  <div className="fin-mini-card">
-                    <span>Sessões pagas</span>
-                    <b className="val-green">8</b>
-                  </div>
-                  <div className="fin-mini-card">
-                    <span>Sessões pendentes</span>
-                    <b className="val-amber">1</b>
-                  </div>
-                  <div className="fin-mini-card">
-                    <span>Valor por sessão</span>
-                    <b>R$ 180,00</b>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
         </div>
       </div>
     </Shell>

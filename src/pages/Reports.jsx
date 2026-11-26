@@ -1,16 +1,17 @@
-import { useState } from 'react';
-import { 
-  FileText, 
-  ClipboardList, 
-  Banknote, 
-  Calendar, 
-  Download, 
-  ShieldCheck, 
-  Check, 
-  Filter, 
-  Loader2 
+import { useState, useEffect } from 'react';
+import {
+  FileText,
+  ClipboardList,
+  Banknote,
+  Calendar,
+  Download,
+  ShieldCheck,
+  Check,
+  Filter,
+  Loader2,
 } from 'lucide-react';
 import Shell from '../components/Shell.jsx';
+import { patients as patientsApi, reports as reportsApi } from '../api';
 import './Reports.css';
 
 const REPORT_ICONS = {
@@ -51,38 +52,63 @@ const REPORT_TYPES = [
   },
 ];
 
-const PATIENTS = ['Amanda Silva', 'Carlos Eduardo', 'Beatriz Lima', 'Lucas Pereira', 'Juliana Martins'];
-
 export default function Reports() {
+  const [patients, setPatients] = useState([]);
   const [selectedPatient, setSelectedPatient] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [generatingId, setGeneratingId] = useState(null);
   const [completedId, setCompletedId] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  function handleGenerate(reportId) {
+  useEffect(() => {
+    patientsApi
+      .listPatients()
+      .then((data) => setPatients(Array.isArray(data) ? data : data?.data || []))
+      .catch((err) => console.error('Erro ao carregar pacientes:', err));
+  }, []);
+
+  async function handleGenerate(reportId) {
     setGeneratingId(reportId);
     setCompletedId(null);
+    setErrorMsg('');
 
-    // Simulação do tempo de renderização do PDF
-    setTimeout(() => {
-      setGeneratingId(null);
+    try {
+      const res = await reportsApi.generateReport(reportId, {
+        patient_id: selectedPatient ? Number(selectedPatient) : undefined,
+        start_date: startDate || undefined,
+        end_date: endDate || undefined,
+      });
+
+      if (res?.url) {
+        window.open(res.url, '_blank', 'noopener,noreferrer');
+      }
+
       setCompletedId(reportId);
       setTimeout(() => setCompletedId(null), 3000);
-    }, 1200);
+    } catch (err) {
+      setErrorMsg(err.message || 'Falha ao gerar o documento PDF.');
+    } finally {
+      setGeneratingId(null);
+    }
   }
 
   return (
     <Shell activeTab="reports">
       <div className="reports-page">
         <div className="reports-wrap">
-          
           <div className="page-header">
             <div>
               <h1>Emissão de Relatórios &amp; Declarações</h1>
               <p>Gere documentos oficiais e exportações estruturadas em PDF com conformidade técnica.</p>
             </div>
           </div>
+
+          {errorMsg && (
+            <div className="panel" style={{ borderColor: '#ef4444', color: '#fca5a5', marginBottom: 16 }}>
+              {errorMsg}
+            </div>
+          )}
 
           {/* Painel de Filtros */}
           <div className="panel filters-panel">
@@ -100,9 +126,9 @@ export default function Reports() {
                   onChange={(e) => setSelectedPatient(e.target.value)}
                 >
                   <option value="">Todos os pacientes da clínica</option>
-                  {PATIENTS.map((p) => (
-                    <option key={p} value={p}>
-                      {p}
+                  {patients.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
                     </option>
                   ))}
                 </select>
@@ -189,13 +215,12 @@ export default function Reports() {
             <div>
               <h3>Resolução CFP &amp; Conformidade de Sigilo</h3>
               <p>
-                Os documentos são gerados de acordo com os padrões técnicos do Conselho Federal de Psicologia. 
-                A <b>Declaração de Comparecimento</b> limita-se a atestar a data/horário sem expor a queixa, 
-                enquanto o <b>Relatório Psicológico</b> deve ser guardado sob sigilo profissional estrito.
+                Os documentos são gerados de acordo com os padrões técnicos do Conselho Federal de Psicologia. A{' '}
+                <b>Declaração de Comparecimento</b> limita-se a atestar a data/horário sem expor a queixa, enquanto o{' '}
+                <b>Relatório Psicológico</b> deve ser guardado sob sigilo profissional estrito.
               </p>
             </div>
           </div>
-
         </div>
       </div>
     </Shell>

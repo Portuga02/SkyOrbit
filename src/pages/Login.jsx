@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Moon, Mail, Lock, Eye, EyeOff } from 'lucide-react';
+import { auth as authApi } from '../api';
 import './Login.css';
 
 export default function Login() {
@@ -8,16 +9,23 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const navigate = useNavigate();
 
-  function onLogin(e) {
+  async function onLogin(e) {
     e.preventDefault();
     if (!email || !password) return;
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
+    setError('');
+
+    try {
+      await authApi.login(email, password);
       navigate('/dashboard');
-    }, 600);
+    } catch (err) {
+      setError(err.message || 'E-mail ou senha inválidos.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -32,6 +40,10 @@ export default function Login() {
         </div>
 
         <form className="login-form" onSubmit={onLogin}>
+          {error && (
+            <p style={{ color: '#ef4444', fontSize: 13, textAlign: 'center', margin: 0 }}>{error}</p>
+          )}
+
           <div className="field">
             <Mail size={18} className="field-icon" />
             <input

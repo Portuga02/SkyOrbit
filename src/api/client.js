@@ -38,7 +38,7 @@ export async function request(path, { method = 'GET', body, params } = {}) {
     if (query) url += `?${query}`;
   }
 
-  const headers = { 'Content-Type': 'application/json' };
+  const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json', };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 

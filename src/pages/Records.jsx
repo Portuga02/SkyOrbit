@@ -1,107 +1,225 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Search, FileText, ArrowUpRight, Lock, Plus } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import {
+  FileText,
+  ClipboardList,
+  Banknote,
+  Calendar,
+  Download,
+  ShieldCheck,
+  Check,
+  Filter,
+  Loader2,
+} from 'lucide-react';
 import Shell from '../components/Shell.jsx';
-import './Records.css';
+import { patients as patientsApi, reports as reportsApi } from '../api';
+import './Reports.css';
 
-// Mock de prontuários / evoluções recentes
-const CLINICAL_RECORDS = [
+const REPORT_ICONS = {
+  declaracao: FileText,
+  relatorio: ClipboardList,
+  financeiro: Banknote,
+  sessoes: Calendar,
+};
+
+const REPORT_TYPES = [
   {
-    id: '1',
-    patientId: '1',
-    patientName: 'Amanda Silva',
-    lastSession: '28/08/2026',
-    sessionCount: 12,
-    latestNote: 'Paciente relata redução significativa nos episódios de ansiedade no ambiente de trabalho...',
-    status: 'Em acompanhamento',
+    id: 'declaracao',
+    title: 'Declaração de Comparecimento',
+    description: 'Documento simples confirmando presença em sessão, sem revelar diagnósticos ou dados clínicos.',
+    tag: 'Fins Justificativos',
+    color: '#6c5ce7',
   },
   {
-    id: '2',
-    patientId: '2',
-    patientName: 'Carlos Eduardo',
-    lastSession: '25/08/2026',
-    sessionCount: 8,
-    latestNote: 'Realizada revisão do plano de metas comportamentais. Demonstrou boa adesão às tarefas...',
-    status: 'Em acompanhamento',
+    id: 'relatorio',
+    title: 'Relatório Psicológico Completo',
+    description: 'Documento técnico e circunstanciado com histórico, objetivos, evolução clínica e parecer técnico.',
+    tag: 'Técnico / Sigiloso',
+    color: '#38bdf8',
   },
   {
-    id: '3',
-    patientId: '3',
-    patientName: 'Beatriz Lima',
-    lastSession: '18/08/2026',
-    sessionCount: 4,
-    latestNote: 'Primeira devolutiva sobre histórico familiar e gatilhos de sobrecarga emocional...',
-    status: 'Em avaliação',
+    id: 'financeiro',
+    title: 'Extrato & Relatório Financeiro',
+    description: 'Balanço consolidado de consultas pagas, pendentes e recibos para declaração de imposto de renda.',
+    tag: 'Administrativo',
+    color: '#22c55e',
+  },
+  {
+    id: 'sessoes',
+    title: 'Frequência & Faltas',
+    description: 'Histórico detalhado de assiduidade com taxa de presença, reagendamentos e ausências justificadas.',
+    tag: 'Controle de Fluxo',
+    color: '#f5a524',
   },
 ];
 
-export default function Records() {
-  const navigate = useNavigate();
-  const [search, setSearch] = useState('');
+export default function Reports() {
+  const [patients, setPatients] = useState([]);
+  const [selectedPatient, setSelectedPatient] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [generatingId, setGeneratingId] = useState(null);
+  const [completedId, setCompletedId] = useState(null);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const filteredRecords = CLINICAL_RECORDS.filter((r) =>
-    r.patientName.toLowerCase().includes(search.toLowerCase())
-  );
+  useEffect(() => {
+    patientsApi
+      .listPatients()
+      .then((data) => setPatients(Array.isArray(data) ? data : data?.data || []))
+      .catch((err) => console.error('Erro ao carregar pacientes:', err));
+  }, []);
+
+  async function handleGenerate(reportId) {
+    setGeneratingId(reportId);
+    setCompletedId(null);
+    setErrorMsg('');
+
+    try {
+      const res = await reportsApi.generateReport(reportId, {
+        patient_id: selectedPatient ? Number(selectedPatient) : undefined,
+        start_date: startDate || undefined,
+        end_date: endDate || undefined,
+      });
+
+      if (res?.url) {
+        window.open(res.url, '_blank', 'noopener,noreferrer');
+      }
+
+      setCompletedId(reportId);
+      setTimeout(() => setCompletedId(null), 3000);
+    } catch (err) {
+      setErrorMsg(err.message || 'Falha ao gerar o documento PDF.');
+    } finally {
+      setGeneratingId(null);
+    }
+  }
 
   return (
-    <Shell activeTab="records">
-      <div className="records-page">
-        <div className="records-wrap">
+    <Shell activeTab="reports">
+      <div className="reports-page">
+        <div className="reports-wrap">
           <div className="page-header">
             <div>
-              <h1>Prontuários Clínicos</h1>
-              <p>Histórico de sessões, evoluções e anotações confidenciais.</p>
+              <h1>Emissão de Relatórios &amp; Declarações</h1>
+              <p>Gere documentos oficiais e exportações estruturadas em PDF com conformidade técnica.</p>
             </div>
           </div>
 
-          <div className="records-toolbar">
-            <div className="search-field">
-              <Search size={16} />
-              <input
-                type="text"
-                placeholder="Buscar prontuário por paciente..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
+          {errorMsg && (
+            <div className="panel" style={{ borderColor: '#ef4444', color: '#fca5a5', marginBottom: 16 }}>
+              {errorMsg}
             </div>
-            <div className="privacy-badge">
-              <Lock size={14} />
-              <span>Ambiente Criptografado &amp; Sigiloso</span>
+          )}
+
+          {/* Painel de Filtros */}
+          <div className="panel filters-panel">
+            <div className="filter-header">
+              <Filter size={16} className="filter-icon" />
+              <span>Filtros do Documento</span>
             </div>
-          </div>
 
-          <div className="records-grid">
-            {filteredRecords.map((item) => (
-              <div
-                className="record-card"
-                key={item.id}
-                onClick={() => navigate(`/patients/${item.patientId}`)}
-              >
-                <div className="record-top">
-                  <div className="record-patient-info">
-                    <div className="patient-avatar">{item.patientName.charAt(0)}</div>
-                    <div>
-                      <h3>{item.patientName}</h3>
-                      <span className="record-meta">
-                        {item.sessionCount} sessões registradas • Última em {item.lastSession}
-                      </span>
-                    </div>
-                  </div>
-                  <span className="record-tag">{item.status}</span>
-                </div>
-
-                <div className="record-preview">
-                  <span className="preview-label">Última evolução:</span>
-                  <p>{item.latestNote}</p>
-                </div>
-
-                <div className="record-footer">
-                  <span className="open-link">
-                    Acessar prontuário completo <ArrowUpRight size={15} />
-                  </span>
-                </div>
+            <div className="filter-grid">
+              <div className="form-group">
+                <label>Paciente Alvo</label>
+                <select
+                  className="form-control"
+                  value={selectedPatient}
+                  onChange={(e) => setSelectedPatient(e.target.value)}
+                >
+                  <option value="">Todos os pacientes da clínica</option>
+                  {patients.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
               </div>
-            ))}
+
+              <div className="form-group">
+                <label>Período Inicial</label>
+                <input
+                  type="date"
+                  className="form-control"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group">
+                <label>Período Final</label>
+                <input
+                  type="date"
+                  className="form-control"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Grid de Modelos de Relatórios */}
+          <div className="reports-grid">
+            {REPORT_TYPES.map((r) => {
+              const Icon = REPORT_ICONS[r.id];
+              const isGenerating = generatingId === r.id;
+              const isDone = completedId === r.id;
+
+              return (
+                <div className="panel report-card" key={r.id}>
+                  <div className="report-card-top">
+                    <div className="report-icon" style={{ color: r.color, backgroundColor: `${r.color}15` }}>
+                      <Icon size={22} />
+                    </div>
+                    <span className="report-badge" style={{ color: r.color, backgroundColor: `${r.color}12` }}>
+                      {r.tag}
+                    </span>
+                  </div>
+
+                  <div className="report-info">
+                    <h2 className="report-title">{r.title}</h2>
+                    <p className="report-desc">{r.description}</p>
+                  </div>
+
+                  <div className="report-card-footer">
+                    <button
+                      type="button"
+                      className={`ion-btn round btn-generate ${isDone ? 'success' : ''}`}
+                      disabled={isGenerating}
+                      onClick={() => handleGenerate(r.id)}
+                    >
+                      {isGenerating ? (
+                        <>
+                          <Loader2 size={16} className="spin-icon" />
+                          <span>Gerando documento...</span>
+                        </>
+                      ) : isDone ? (
+                        <>
+                          <Check size={16} />
+                          <span>PDF Gerado com Sucesso!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Download size={15} />
+                          <span>Emitir em PDF</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Nota Ética / CFP */}
+          <div className="legal-note">
+            <ShieldCheck size={22} />
+            <div>
+              <h3>Resolução CFP &amp; Conformidade de Sigilo</h3>
+              <p>
+                Os documentos são gerados de acordo com os padrões técnicos do Conselho Federal de Psicologia. A{' '}
+                <b>Declaração de Comparecimento</b> limita-se a atestar a data/horário sem expor a queixa, enquanto o{' '}
+                <b>Relatório Psicológico</b> deve ser guardado sob sigilo profissional estrito.
+              </p>
+            </div>
           </div>
         </div>
       </div>

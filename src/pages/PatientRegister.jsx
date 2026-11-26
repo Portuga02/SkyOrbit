@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Camera, Trash2, Plus, ArrowLeft, User, Pill, Users, ClipboardList } from 'lucide-react';
+import { Camera, Trash2, Plus, ArrowLeft, User, Pill, Users, ClipboardList, Loader2 } from 'lucide-react';
 import Shell from '../components/Shell.jsx';
+import { patients as patientsApi } from '../api';
 import './PatientRegister.css';
 
 export default function PatientRegister() {
@@ -23,6 +24,9 @@ export default function PatientRegister() {
 
   const [mainComplaint, setMainComplaint] = useState('');
   const [history, setHistory] = useState('');
+
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
   function readAsDataUrl(file, cb) {
     const reader = new FileReader();
@@ -74,10 +78,41 @@ export default function PatientRegister() {
     navigate('/patients');
   }
 
-  function save(e) {
+  async function save(e) {
     e.preventDefault();
     if (!name || !birthDate) return;
-    navigate('/patients');
+
+    setSaving(true);
+    setErrorMsg('');
+
+    try {
+      await patientsApi.createPatient({
+        name,
+        birth_date: birthDate,
+        cpf: cpf || null,
+        phone: phone || null,
+        email: email || null,
+        insurance: insurance || null,
+        takes_medication: takesMedication === 'sim',
+        medication_details: takesMedication === 'sim' ? medicationDetails : null,
+        dependents:
+          hasDependents === 'sim'
+            ? dependents
+                .filter((d) => d.name.trim())
+                .map((d) => ({
+                  name: d.name,
+                  cpf: d.cpf || null,
+                  relationship: d.relationship || null,
+                }))
+            : [],
+      });
+
+      navigate('/patients');
+    } catch (err) {
+      setErrorMsg(err.message || 'Erro ao cadastrar paciente.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -96,8 +131,13 @@ export default function PatientRegister() {
             </div>
           </div>
 
+          {errorMsg && (
+            <div className="panel" style={{ borderColor: '#ef4444', color: '#ef4444', marginBottom: 16 }}>
+              {errorMsg}
+            </div>
+          )}
+
           <form className="register-form" onSubmit={save}>
-            
             {/* DADOS PESSOAIS */}
             <div className="panel form-panel">
               <div className="panel-title-with-icon">
@@ -370,14 +410,19 @@ export default function PatientRegister() {
 
             {/* AÇÕES FINAIS */}
             <div className="actions-row">
-              <button type="button" className="ion-btn outline round btn-cancel" onClick={cancel}>
+              <button type="button" className="ion-btn outline round btn-cancel" onClick={cancel} disabled={saving}>
                 Cancelar
               </button>
-              <button type="submit" className="ion-btn round btn-save">
-                Salvar Paciente
+              <button type="submit" className="ion-btn round btn-save" disabled={saving}>
+                {saving ? (
+                  <>
+                    <Loader2 size={16} className="spin-icon" /> Salvando...
+                  </>
+                ) : (
+                  'Salvar Paciente'
+                )}
               </button>
             </div>
-
           </form>
         </div>
       </div>
